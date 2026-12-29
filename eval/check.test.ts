@@ -46,3 +46,16 @@ test('there are 12 fixed questions with their own ids', () => {
 test('an order number made of digits is not an amount', () => {
   assert.deepEqual(extractRupiah('Your demo order TG-123456 is placed.'), []);
 });
+
+test('the amounts the questions expect are the ones the store computes', () => {
+  const item = (productId: string, quantity: number) => ({ productId, quantity });
+  const totals: Record<string, number> = {
+    price: 245_000,
+    shipping: createQuote([item('stoneware-mug', 2)], 'Bandung').total,
+    indonesian: createQuote([item('stoneware-mug', 2)], 'Jogja').total,
+    heavy: createQuote([item('mug-gift-box', 2)], 'Jayapura').total,
+    'one-kilo': createQuote([item('filters', 5)], 'Jakarta').total,
+    'two-products': createQuote([item('grinder', 1), item('gayo-beans', 2)], 'Medan').total,
+  };
+  assert.deepEqual(Object.fromEntries(QUESTIONS.filter((q) => q.expect).map((q) => [q.id, q.expect![0]])), totals);
+});

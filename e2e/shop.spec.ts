@@ -1,4 +1,4 @@
-import { ask, expect, openChat, orderScript, reachApproval, test } from './playedGateway.ts';
+import { ask, expect, openChat, orderScript, QUOTE_QUESTION, test } from './playedGateway.ts';
 import type { Page } from '@playwright/test';
 
 // Set SHOTS_DIR to keep a screenshot of each screen.
@@ -31,7 +31,10 @@ test('T11: the store lists 8 products and 8 cities and does not scroll sideways'
 });
 
 test('T11: the empty chat, the price, the approval and the order fit the screen', async ({ page, shop }) => {
-  shop.play(orderScript());
+  shop.play({ ...orderScript(), 'tool:o1': (messages) => {
+    const number = /TG-[0-9A-F]{6}/.exec(String(messages.at(-1)!.content))![0];
+    return `Your demo order ${number} is placed. Nothing was charged.`;
+  } });
   await page.goto('/');
   await openChat(page);
   const panel = page.getByRole('dialog');
@@ -43,7 +46,21 @@ test('T11: the empty chat, the price, the approval and the order fit the screen'
   await fitsTheScreen(page);
   await shot(page, '2-chat-empty');
 
-  const card = await reachApproval(page);
+  await ask(page, QUOTE_QUESTION);
+  await expect(panel.locator('.quote')).toBeVisible();
+  await fitsTheScreen(page);
+  await shot(page, '3-price');
+
+  await ask(page, 'Yes, order them');
+  const card = page.locator('.aic-approval[data-state="pending"]');
+  await expect(card.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
+  await expect(card.locator('.quote')).toBeVisible();
+  // The price arrives after the card: both buttons must still be on screen, with no scrolling by the visitor.
+  for (const name of ['Approve', 'Decline']) {
+    await expect(card.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  // The store's green, not the chat's default accent.
+  await expect(card.getByRole('button', { name: 'Approve', exact: true })).toHaveCSS('background-color', 'rgb(31, 95, 74)');
   await fitsTheScreen(page);
   await shot(page, '4-approval');
   await card.getByRole('button', { name: 'Approve', exact: true }).click();
@@ -55,16 +72,19 @@ test('T11: the empty chat, the price, the approval and the order fit the screen'
 test('T3, T2: a city that is not served and a sold out product are explained', async ({ page, shop }) => {
   const question = 'Can you send the Toraja coffee to Kupang?';
   shop.play({
-    [question]: { calls: [{ id: 'k1', name: 'quote_order', arguments: {
-      items: [{ productId: 'toraja-beans', quantity: 1 }], city: 'Kupang' } }] },
-    'tool:k1': 'The store does not ship to Kupang, and the Toraja beans are sold out.',
+    [question]: { calls: [
+      { id: 'k1', name: 'quote_order', arguments: { items: [{ productId: 'toraja-beans', quantity: 1 }], city: 'Bandung' } },
+      { id: 'k2', name: 'quote_order', arguments: { items: [{ productId: 'dripper', quantity: 1 }], city: 'Kupang' } },
+    ] },
+    'tool:k2': 'The store does not ship to Kupang, and the Toraja beans are sold out.',
   });
   await page.goto('/');
   await openChat(page);
   await ask(page, question);
   await expect(page.locator('.aic-answer').last()).toContainText('does not ship to Kupang');
   await expect(page.locator('.quote')).toHaveCount(0);
-  expect(shop.toolResult('k1')).toContain('unknown_city');
+  expect(shop.toolResult('k1')).toContain('insufficient_stock');
+  expect(shop.toolResult('k2')).toContain('unknown_city');
   await fitsTheScreen(page);
   await shot(page, '6-refused');
 });

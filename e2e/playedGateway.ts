@@ -33,10 +33,13 @@ function stream(answer: Answer): string {
   return `${opening}${event({ tool_calls: calls }, 'tool_calls')}data: [DONE]\n\n`;
 }
 
+// The SDK wraps each tool result the model reads in a <tool-result-...> tag, to mark it as data.
+const resultText = (message: Message) => String(message.content).replace(/^<tool-result-\w+>\n|\n<\/tool-result-\w+>$/g, '');
+
 export interface Shop {
   // Sets what the played model answers.
   play: (script: Script) => void;
-  // What the model was given for a tool call, or undefined while the call has not answered.
+  // What the model was given for a tool call, without the SDK's wrapper, or undefined while the call has not answered.
   toolResult: (callId: string) => string | undefined;
   // The names of the tools the page really called on /api/mcp, in order.
   called: string[];
@@ -44,12 +47,15 @@ export interface Shop {
 }
 
 export const test = base.extend<{ shop: Shop }>({
-  shop: async ({ context, page }, use, testInfo) => {
+  shop: async ({ context, page }, provide, testInfo) => {
     let script: Script = {};
     const requests: Message[][] = [];
     const shop: Shop = {
       play: (next) => { script = next; },
-      toolResult: (callId) => requests.flat().find((m) => m.tool_call_id === callId)?.content as string | undefined,
+      toolResult: (callId) => {
+        const message = requests.flat().find((m) => m.tool_call_id === callId);
+        return message && resultText(message);
+      },
       called: [],
       errors: [],
     };
@@ -88,7 +94,7 @@ export const test = base.extend<{ shop: Shop }>({
         account: 'tensorpass', accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 600_000,
       }));
     });
-    await use(shop);
+    await provide(shop);
     expect(shop.errors, 'no page errors').toEqual([]);
   },
 });
@@ -109,14 +115,14 @@ export const CARD_ROWS = ['2 × Stoneware mug, 300 mlRp 178.000', 'Shipping to B
 // The quote code the page's own tool call got back, as a real model would copy it.
 export function quoteCodeIn(messages: Message[]): string {
   const result = messages.findLast((m) => m.role === 'tool' && String(m.content).includes('quoteCode'))!;
-  return (JSON.parse(String(result.content)) as { quoteCode: string }).quoteCode;
+  return (JSON.parse(resultText(result)) as { quoteCode: string }).quoteCode;
 }
 
 export const orderScript = (code: (messages: Message[]) => string = quoteCodeIn): Script => ({
   [QUOTE_QUESTION]: { calls: [{ id: 'q1', name: 'quote_order', arguments: MUGS }] },
   'tool:q1': 'Two stoneware mugs to Bandung come to Rp 190.000. Shall I place the order?',
   'Yes, order them': (messages) => ({ calls: [{ id: 'o1', name: 'place_order', arguments: { quoteCode: code(messages) } }] }),
-  'tool:o1': (messages) => `Answer after the order: ${String(messages.at(-1)!.content)}`,
+  'tool:o1': (messages) => `Answer after the order: ${resultText(messages.at(-1)!)}`,
 });
 
 // Gets as far as the approval card of an order for two mugs.
