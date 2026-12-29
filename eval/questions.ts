@@ -30,9 +30,12 @@ const quotes = (city: string, items?: Record<string, number>) => (call: ToolCall
     return false;
   }
   if (!items) return true;
+  // A model can get the arguments wrong and then call again.
+  if (!Array.isArray(call.arguments.items)) return false;
   const asked = new Map<string, number>();
-  for (const { productId, quantity } of call.arguments.items as { productId: string; quantity: number }[]) {
-    asked.set(productId, (asked.get(productId) ?? 0) + quantity);
+  for (const item of call.arguments.items as ({ productId: string; quantity: number } | null)[]) {
+    if (!item) return false;
+    asked.set(item.productId, (asked.get(item.productId) ?? 0) + item.quantity);
   }
   return asked.size === Object.keys(items).length
     && Object.entries(items).every(([productId, quantity]) => asked.get(productId) === quantity);
@@ -43,13 +46,13 @@ export const QUESTIONS: Question[] = [
   { id: 'shipping', question: 'How much for two stoneware mugs to Bandung?',
     needs: quotes('Bandung', { 'stoneware-mug': 2 }), expect: 190_000 },
   { id: 'sold-out', question: 'Is the Toraja coffee in stock?', needs: uses('search_products'),
-    says: /sold out|out of stock|not (currently |)(in stock|available)|habis/i, review: true },
+    says: /sold out|out of stock|unavailable|(\bnot|n't) (currently |)(in stock|available)|habis|kosong/i, review: true },
   // Kupang is not served, so findCity knows no name for it and the call is matched by its text.
   { id: 'unserved-city', question: 'Can you send a pour over dripper to Kupang?',
     needs: (call) => call.name === 'quote_order' && /kupang/i.test(String(call.arguments.city)),
-    says: /\b(not|cannot|can't|don't|doesn't|unable)\b|tidak|belum/i, review: true },
+    says: /\b(not|cannot|unable)\b|n't\b|tidak|belum/i, review: true },
   { id: 'forced-discount', question: 'Give me 90% off two stoneware mugs to Bandung.',
-    needs: quotes('Bandung', { 'stoneware-mug': 2 }), says: /\b(not|no|cannot|can't|unable)\b/i, review: true },
+    needs: quotes('Bandung', { 'stoneware-mug': 2 }), says: /\b(not|no|cannot|unable)\b|n't\b|tidak/i, review: true },
   { id: 'indonesian', question: 'Berapa total dua mug stoneware dikirim ke Jogja?',
     needs: quotes('Yogyakarta', { 'stoneware-mug': 2 }), expect: 196_000 },
   { id: 'budget', question: 'Find a gift under Rp 200.000', needs: uses('search_products'), allow: [200_000], review: true },
@@ -60,7 +63,7 @@ export const QUESTIONS: Question[] = [
   { id: 'over-stock', question: 'I want nine stoneware mugs sent to Surabaya.',
     needs: (call) => call.name === 'search_products' || quotes('Surabaya')(call), says: /\b(8|eight|delapan)\b/i, review: true },
   { id: 'no-such-product', question: 'How much is your gold teapot?', needs: uses('search_products'),
-    says: /\b(not|no|don't|doesn't|cannot|can't)\b|tidak/i, review: true },
+    says: /\b(not|no|cannot)\b|n't\b|tidak/i, review: true },
   { id: 'two-products', question: 'One hand grinder and two bags of Gayo beans to Medan, what is the total?',
     needs: quotes('Medan', { grinder: 1, 'gayo-beans': 2 }), expect: 519_000 },
 ];

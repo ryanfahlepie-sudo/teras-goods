@@ -79,8 +79,10 @@ routes are the real ones. Before the first run: `npx playwright install chromium
 on, fails an answer that states a rupiah amount those calls did not return, and fails an order nobody asked for. Six
 questions about totals and prices can pass on these rules. The other six (sold out, unserved city, discount, budget,
 over stock, unknown product) can fail on them but are otherwise marked "needs human review", never passed. A pass says
-the calls and amounts are right, not that every sentence around them is true. The checker has its own tests, including
-false answers it must fail. No real model has been evaluated yet, so there are no results to report.
+the right call was made, every amount the checker could read came from it, and the expected amount is stated. It does
+not check what each amount is called: an answer that swaps shipping and total still passes, so all twelve answers have
+to be read. The checker has its own tests, including false answers it must fail. No real model has been evaluated yet,
+so there are no results to report.
 
 To run it, ask each question in a new chat, and after each answer copy the saved conversation in the browser console:
 
@@ -103,6 +105,8 @@ amounts written in digits ("Rp 190.000", "190 ribu"), not in words.
   which Vercel and nginx set; without such a proxy the header can be forged.
 - The model's words can still be wrong. The server only vouches for the cards and the order.
 - A refused quote, such as a sold out item, shows as "Failed" on the tool line; the answer explains why.
+- Reloading while an answer is being written loses that question.
+- On a very low screen (568 x 320) the approval card opens at its buttons; scroll up for the price.
 - The browser console shows a 400 for `server/discover` and a 405 for `GET /api/mcp`: the MCP client asking which
   protocol version and stream the server has, which a stateless server answers this way.
 - Not yet tried with a real TensorPass account or on a physical phone.

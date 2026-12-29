@@ -14,17 +14,22 @@ const MONEY_FIELDS = new Set(['price', 'unitPrice', 'lineTotal', 'subtotal', 'ra
 const SCALE: Record<string, number> = { ribu: 1e3, rb: 1e3, k: 1e3, thousand: 1e3, juta: 1e6, jt: 1e6, million: 1e6 };
 // A number, with "Rp" or "IDR" before it or a unit word after it. Weights, volumes, percentages and order numbers
 // are passed over.
-const AMOUNT = /(?<![\w.,])(?<!TG-)(?<prefix>(?:Rp\.?|IDR)\s*)?(?<digits>\d+(?:[.,]\d+)*)(?:\s*(?<unit>juta|jt|ribu|rb|k|thousand|million|rupiah|IDR)(?=(?:an)?(?![a-z])))?(?:-?an(?![a-z]))?(?![\w%])(?!\s*(?:g|gr|grams?|kg|ml)\b)/gi;
+const AMOUNT = /(?<![\w.,])(?<!TG-)(?<prefix>(?:Rp\.?|IDR)\s*)?(?<digits>\d+(?:[.,]\d+)*)(?:\s*(?<unit>juta|jt|ribu|rb|k|thousand|million|rupiah|IDR)(?=(?:an|nya)?(?![a-z])))?(?:-?(?:an|nya)(?![a-z]))?(?![\w%])(?!\s*(?:g|gr|grams?|kg|ml)\b)/gi;
 const GROUPED = /^\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?$/;
 // Thousands written with spaces, "Rp 190 000" or "19 000 rupiah". Only next to the currency, since "2 200 g" is not.
 const SPACED = /(?<=(?:Rp\.?|IDR)\s*)\d{1,3}(?:\s\d{3})+(?!\d)|(?<!\d)\d{1,3}(?:\s\d{3})+(?=\s*(?:rupiah|IDR))/gi;
+// The store only uses rupiah, so an amount in another currency is always invented.
+const OTHER_CURRENCY = /[$€£]\s*\d|\b(?:USD|EUR|GBP|SGD|dollars?|euros?)\b/i;
+
+// Curly apostrophes and markdown marks, which would hide a word or an amount from the rules.
+const plain = (text: string) => text.replace(/[’‘]/g, '\'').replace(/[*_`]/g, '');
 
 export function extractRupiah(text: string): number[] {
   const joined = text.replace(SPACED, (digits) => digits.replace(/\s/g, ''));
   return [...joined.matchAll(AMOUNT)].flatMap((match) => {
     const { prefix, digits = '', unit } = match.groups!;
-    // A bare number counts as money when it is written like money: 19.000 or 19000.
-    if (!prefix && !unit && !GROUPED.test(digits) && !/^\d{5,}$/.test(digits)) return [];
+    // A bare number counts as money when it is written like money: 19.000, 19000 or 5000.
+    if (!prefix && !unit && !GROUPED.test(digits) && !/^\d{4,}$/.test(digits)) return [];
     const whole = GROUPED.test(digits) ? digits.replace(/[.,]00$/, '').replace(/[.,]/g, '') : digits.replace(',', '.');
     return [Math.round(Number(whole) * (SCALE[unit?.toLowerCase() ?? ''] ?? 1))];
   });
@@ -47,7 +52,8 @@ function amountsOfResult(result: string): number[] {
 
 export interface Verdict { status: 'pass' | 'fail' | 'needs human review'; problems: string[] }
 
-export function checkAnswer(question: Question, answer: string, tools: ToolRun[]): Verdict {
+export function checkAnswer(question: Question, written: string, tools: ToolRun[]): Verdict {
+  const answer = plain(written);
   const problems: string[] = [];
   const needed = tools.filter((tool) => question.needs(tool.call));
   if (needed.length === 0) problems.push('the tool call this question needs was not made');
@@ -59,6 +65,7 @@ export function checkAnswer(question: Question, answer: string, tools: ToolRun[]
   const said = extractRupiah(answer);
   const unknown = said.filter((amount) => !known.has(amount));
   if (unknown.length > 0) problems.push(`amounts not from the needed tool results: ${unknown.join(', ')}`);
+  if (OTHER_CURRENCY.test(answer)) problems.push('an amount in another currency');
   const { expect } = question;
   if (expect !== undefined && !said.includes(expect)) problems.push(`the answer does not state ${expect}`);
   if (expect !== undefined && needed.length > 0 && !returned.includes(expect)) problems.push(`no tool returned ${expect}`);

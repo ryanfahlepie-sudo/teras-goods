@@ -72,7 +72,8 @@ export function createQuoteBook(storage?: Pick<Storage, 'getItem' | 'setItem'>, 
     find: (code) => entryOf(code)?.quote,
     canApprove(code) {
       const entry = entryOf(code);
-      // Counted from when the page got the quote, so a visitor's wrong clock changes nothing.
+      // Counted from when the page got the quote, so a clock that is set wrong changes nothing. If
+      // it is moved while the page is open, the server still refuses an expired code.
       return Boolean(entry) && now() - entry!.receivedAt < QUOTE_LIFETIME_MS - CARD_TIMEOUT_MS - MARGIN_MS;
     },
     orderedAs: (code) => entryOf(code)?.order,

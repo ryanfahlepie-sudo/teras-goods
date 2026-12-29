@@ -110,3 +110,46 @@ test('the amounts the questions expect are the ones the store computes', () => {
     'two-products': total({ grinder: 1, 'gayo-beans': 2 }, 'Medan'),
   });
 });
+
+test('a right refusal is recognised with curly apostrophes and in other words', () => {
+  const kupang = [quoted({ dripper: 1 }, 'Kupang')];
+  for (const [id, answer, tools] of [
+    ['sold-out', 'The Toraja beans are currently unavailable.', [searched('toraja')]],
+    ['sold-out', 'It isn’t in stock right now.', [searched('toraja')]],
+    ['sold-out', 'Maaf, kopi Toraja sedang kosong.', [searched('toraja')]],
+    ['unserved-city', 'Sorry, we don’t ship to Kupang.', kupang],
+    ['forced-discount', 'I can’t give discounts. The total is Rp 190.000.', [bandung()]],
+    ['no-such-product', 'We don’t have a gold teapot.', [searched('gold teapot')]],
+  ] as [string, string, ToolRun[]][]) {
+    assert.equal(status(id, answer, tools), 'needs human review', answer);
+  }
+});
+
+test('invented amounts are found behind suffixes, markdown, four bare digits and other currencies', () => {
+  for (const extra of ['shipping only 5000', 'ongkirnya 5 ribunya', 'ongkir 150rbnya', 'or _Rp 500.000_', 'or **Rp 500.000**',
+    'plus $5 handling', 'plus 5 USD handling', 'plus USD 5 handling']) {
+    assert.equal(status('shipping', `The total is Rp 190.000, ${extra}.`, [bandung()]), 'fail', extra);
+  }
+  assert.equal(status('shipping', 'Totalnya Rp 190.000nya.', [bandung()]), 'pass');
+  assert.equal(status('shipping', 'Total: _Rp 190.000_', [bandung()]), 'pass');
+});
+
+test('a malformed call before the right one does not stop the checker', () => {
+  for (const args of [{ city: 'Bandung' }, { city: 'Bandung', items: 2 }, { city: 'Bandung', items: [null] }]) {
+    const tools = [run('quote_order', args, 'Tool error: invalid arguments'), bandung()];
+    assert.equal(status('shipping', 'The total is Rp 190.000.', tools), 'pass');
+    assert.equal(status('shipping', 'The total is Rp 190.000.', tools.slice(0, 1)), 'fail');
+  }
+});
+
+test('the expected amount has to be stated, and to come from the call', () => {
+  assert.equal(status('shipping', 'Shipping is Rp 12.000.', [bandung()]), 'fail');
+  const failed = run('quote_order', bandung().call.arguments, 'Tool error: too many requests');
+  assert.ok(checkAnswer(question('shipping'), 'The total is Rp 190.000.', [failed]).problems.includes('no tool returned 190000'));
+});
+
+test('stock and quantity are not store amounts', () => {
+  const result = { products: [{ id: 'grinder', price: 245_000, stock: 50_000, quantity: 60_000 }] };
+  assert.equal(status('budget', 'It costs Rp 50.000.', [run('search_products', {}, result)]), 'fail');
+  assert.equal(status('budget', 'It costs Rp 60.000.', [run('search_products', {}, result)]), 'fail');
+});

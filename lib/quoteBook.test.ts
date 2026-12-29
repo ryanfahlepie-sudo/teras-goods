@@ -48,6 +48,27 @@ test('quotes survive a reload, and a stored entry of the wrong shape is ignored'
   }
 });
 
+test('an order and its number survive a reload', () => {
+  const storage = tabStorage();
+  const made = quote();
+  const book = createQuoteBook(storage);
+  book.keep('quote_order', {}, JSON.stringify(made));
+  const order = placeOrder(made.quoteCode);
+  book.keep('place_order', { quoteCode: made.quoteCode }, JSON.stringify(order));
+  assert.equal(createQuoteBook(storage).orderedAs(made.quoteCode), order.orderNumber);
+});
+
+test('a stored entry under another code, or of the wrong shape, does not hide the good ones', () => {
+  const storage = tabStorage();
+  const made = quote();
+  createQuoteBook(storage).keep('quote_order', {}, JSON.stringify(made));
+  const stored = JSON.parse(storage.getItem('teras-goods:quotes')!);
+  storage.setItem('teras-goods:quotes', JSON.stringify({ broken: {}, other: stored[made.quoteCode], ...stored }));
+  const book = createQuoteBook(storage);
+  assert.equal(book.find('other'), undefined);
+  assert.deepEqual(book.find(made.quoteCode), made);
+});
+
 test('a refusal or another tool\'s result is not kept, and storage that throws does not break the chat', () => {
   const full = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); } };
   const book = createQuoteBook(full);
