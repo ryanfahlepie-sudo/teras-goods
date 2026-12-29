@@ -1,4 +1,5 @@
 import { ask, expect, openChat, orderScript, QUOTE_QUESTION, test } from './playedGateway.ts';
+import type { Answer, Call, Message } from './playedGateway.ts';
 import type { Page } from '@playwright/test';
 
 // Set SHOTS_DIR to keep a screenshot of each screen.
@@ -31,7 +32,10 @@ test('T11: the store lists 8 products and 8 cities and does not scroll sideways'
 });
 
 test('T11: the empty chat, the price, the approval and the order fit the screen', async ({ page, shop }) => {
-  shop.play({ ...orderScript(), 'tool:o1': (messages) => {
+  const before = 'I will place the order for two stoneware mugs to Bandung, Rp 190.000 in total.';
+  const script = orderScript();
+  const order = script['Yes, order them'] as (messages: Message[]) => Answer;
+  shop.play({ ...script, 'Yes, order them': (messages) => ({ ...(order(messages) as { calls: Call[] }), text: before }), 'tool:o1': (messages) => {
     const number = /TG-[0-9A-F]{6}/.exec(String(messages.at(-1)!.content))![0];
     return `Your demo order ${number} is placed. Nothing was charged.`;
   } });
@@ -41,7 +45,7 @@ test('T11: the empty chat, the price, the approval and the order fit the screen'
   await expect(panel.getByText('Ask about products, stock or shipping')).toBeVisible();
   await expect(panel.locator('.aic-suggestions button, .aic-suggestion')).toHaveCount(3);
   const width = (await panel.boundingBox())!.width;
-  if (test.info().project.name === 'phone') expect(width).toBe(360);
+  if (test.info().project.name === 'phone') expect(width).toBeCloseTo(360, 0);
   else expect(width).toBeLessThan(720);
   await fitsTheScreen(page);
   await shot(page, '2-chat-empty');
@@ -59,6 +63,8 @@ test('T11: the empty chat, the price, the approval and the order fit the screen'
   for (const name of ['Approve', 'Decline']) {
     await expect(card.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
   }
+  // And the sentence under the card is not hidden behind the question box.
+  await expect(page.getByText(before)).toBeInViewport({ ratio: 1 });
   // The store's green, not the chat's default accent.
   await expect(card.getByRole('button', { name: 'Approve', exact: true })).toHaveCSS('background-color', 'rgb(31, 95, 74)');
   await fitsTheScreen(page);

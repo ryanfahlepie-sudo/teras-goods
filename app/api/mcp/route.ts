@@ -16,13 +16,15 @@ const answer = (value: unknown, isError = false) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }], isError,
 });
 
-// A refusal is a result the model reads and can act on, such as the list of served cities.
+// A refusal is a result the model reads and can act on, such as the list of served cities. Anything else, such as a
+// badly set QUOTE_SECRET, goes to the server's log, and the caller learns only that the store failed.
 function refusable(run: () => unknown) {
   try {
     return answer(run());
   } catch (error) {
-    if (!(error instanceof OrderError)) throw error;
-    return answer({ error: error.code, message: error.message, ...error.details }, true);
+    if (error instanceof OrderError) return answer({ error: error.code, message: error.message, ...error.details }, true);
+    console.error(error);
+    return answer({ error: 'store_error', message: 'The store could not handle this request.' }, true);
   }
 }
 
@@ -61,20 +63,37 @@ function storeServer(): McpServer {
   return server;
 }
 
+const rpcError = (status: number, message: string, headers?: Record<string, string>) =>
+  Response.json({ jsonrpc: '2.0', id: null, error: { code: -32000, message } }, { status, headers });
+
+// The body as text, or null once it passes the limit, whatever length the request declares.
+async function readBody(request: Request): Promise<string | null> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString();
+}
+
 export async function POST(request: Request): Promise<Response> {
   const wait = rateLimit(request);
-  if (wait > 0) {
-    return Response.json(
-      { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many requests, retry later.' } },
-      { status: 429, headers: { 'Retry-After': String(wait) } },
-    );
+  if (wait > 0) return rpcError(429, 'Too many requests, retry later.', { 'Retry-After': String(wait) });
+  const body = await readBody(request);
+  if (body === null) return rpcError(413, 'Request body too large.');
+  let message: unknown;
+  try {
+    message = JSON.parse(body);
+  } catch {
+    return rpcError(400, 'The body is not JSON.');
   }
-  const transport = new WebStandardStreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    maxRequestBodySize: MAX_BODY_BYTES,
-  });
+  // A batch would carry many calls through one count of the limit. MCP clients send one message per request.
+  if (Array.isArray(message)) return rpcError(400, 'Batch requests are not supported.');
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   await storeServer().connect(transport);
-  return transport.handleRequest(request);
+  return transport.handleRequest(request, { parsedBody: message });
 }
 
 // A stateless server has no stream to open and no session to end.

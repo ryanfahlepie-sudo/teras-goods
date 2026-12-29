@@ -117,6 +117,38 @@ test('T5: a code signed with another secret is refused, and production needs a s
   }
 });
 
+test('T5: a quote is refused when the price changed since it was made', async () => {
+  const { PRODUCTS } = await import('./catalog.ts');
+  const product = PRODUCTS.find((candidate) => candidate.id === 'filters')!;
+  const { quoteCode } = createQuote([item('filters', 1)], 'Bandung', NOW);
+  const before = product.price;
+  try {
+    product.price = before + 1_000;
+    assert.throws(() => placeOrder(quoteCode, NOW), (error) =>
+      error instanceof OrderError && error.code === 'expired_quote' && /price has changed/.test(error.message));
+  } finally {
+    product.price = before;
+  }
+});
+
+test('T5: the signing key needs 32 characters, also in development', () => {
+  const env = process.env as Record<string, string | undefined>;
+  const before = env.QUOTE_SECRET;
+  try {
+    env.QUOTE_SECRET = 'a'.repeat(31);
+    assert.throws(() => createQuote([item('filters', 1)], 'Bandung', NOW), /QUOTE_SECRET/);
+    env.QUOTE_SECRET = 'a'.repeat(32);
+    assert.equal(createQuote([item('filters', 1)], 'Bandung', NOW).total, 47_000);
+  } finally {
+    if (before === undefined) delete env.QUOTE_SECRET;
+    else env.QUOTE_SECRET = before;
+  }
+});
+
+test('T4: more than 8 items are refused', () => {
+  assert.throws(() => createQuote(Array(9).fill(item('filters', 1)), 'Bandung', NOW), refused('empty_order'));
+});
+
 test('T7: the same quote sent three times gives one order number', () => {
   const { quoteCode } = createQuote([item('stoneware-mug', 2)], 'Bandung', NOW);
   const numbers = [1, 2, 3].map((copy) => placeOrder(quoteCode, NOW + copy).orderNumber);

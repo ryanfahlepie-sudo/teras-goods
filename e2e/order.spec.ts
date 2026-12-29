@@ -1,39 +1,69 @@
 import { ask, CARD_ROWS, expect, openChat, orderScript, QUOTE_QUESTION, quoteCodeIn, reachApproval, test } from './playedGateway.ts';
+import type { Page } from '@playwright/test';
 
-test('T10: the price card and the approval card show exactly what the server says', async ({ page, shop, request }) => {
+const approveButtons = (page: Page) => page.getByRole('button', { name: 'Approve', exact: true });
+
+async function reachQuote(page: Page) {
+  await page.goto('/');
+  await openChat(page);
+  await ask(page, QUOTE_QUESTION);
+  await expect(page.getByText('Shall I place the order?')).toBeVisible();
+}
+
+test('T10: the price card and the approval card show exactly what the server said', async ({ page, shop }) => {
   shop.play(orderScript());
   const card = await reachApproval(page);
   const quote = JSON.parse(shop.toolResult('q1')!);
-  const server = await (await request.get(`/api/quote?code=${encodeURIComponent(quote.quoteCode)}`)).json();
-  expect(server).toEqual(quote);
-  expect(server.total).toBe(190_000);
+  expect(quote.total).toBe(190_000);
 
   const cards = page.locator('.quote');
   await expect(cards).toHaveCount(2);
   for (const shown of await cards.all()) {
     await expect(shown.locator('tr')).toHaveText(CARD_ROWS);
-    await expect(shown.locator('.quote-head')).toContainText(server.reference);
+    await expect(shown.locator('.quote-head')).toContainText(quote.reference);
   }
   await expect(card.locator('.quote tr')).toHaveText(CARD_ROWS);
 });
 
-test('T10: a changed quote code shows no price and places no order', async ({ page, shop }) => {
+test('T5, T6: a changed quote code gets no approval card and places no order', async ({ page, shop }) => {
   shop.play(orderScript((messages) => `${quoteCodeIn(messages)}x`));
-  const card = await reachApproval(page);
-  await expect(card.getByRole('alert')).toContainText('No valid price for this order');
-  await expect(card.locator('.quote')).toHaveCount(0);
-  await expect(card).not.toContainText('Rp ');
-  await card.getByRole('button', { name: 'Approve', exact: true }).click();
-  await expect(page.locator('.aic-answer').last()).toContainText('invalid_quote');
-  expect(shop.toolResult('o1')).not.toContain('orderNumber');
+  await reachQuote(page);
+  await ask(page, 'Yes, order them');
+  await expect(page.locator('.aic-answer').last()).toContainText('does not allow this action');
+  await expect(page.locator('.aic-approval')).toHaveCount(0);
+  await expect(approveButtons(page)).toHaveCount(0);
+  expect(shop.called).toEqual(['quote_order']);
 });
 
-test('T10: a price that cannot be read shows no numbers', async ({ page, shop }) => {
+test('T5, T6: a quote too old to outlast a card gets no approval card', async ({ page, shop }) => {
+  await page.clock.install();
   shop.play(orderScript());
-  await page.route('**/api/quote?*', (route) => route.abort());
-  const card = await reachApproval(page);
-  await expect(card.getByRole('alert')).toHaveText('The price could not be checked. Decline, then try again.');
-  await expect(card).not.toContainText('Rp ');
+  await reachQuote(page);
+  await page.clock.fastForward('09:30');
+  await ask(page, 'Yes, order them');
+  await expect(page.locator('.aic-answer').last()).toContainText('does not allow this action');
+  await expect(page.locator('.aic-approval')).toHaveCount(0);
+  expect(shop.called).toEqual(['quote_order']);
+});
+
+test('T6: a card nobody answers closes after 5 minutes, while its quote is still valid', async ({ page, shop }) => {
+  await page.clock.install();
+  shop.play(orderScript());
+  await reachApproval(page);
+  await page.clock.fastForward('05:01');
+  await expect(page.locator('.aic-approval[data-state="expired"]')).toBeVisible();
+  await expect(approveButtons(page)).toHaveCount(0);
+  expect(shop.called).toEqual(['quote_order']);
+});
+
+test('T10: a quote from before a reload still has its price on the card', async ({ page, shop }) => {
+  shop.play(orderScript());
+  await reachQuote(page);
+  await page.reload();
+  const panel = page.getByRole('dialog');
+  if (!(await panel.isVisible())) await openChat(page);
+  await ask(page, 'Yes, order them');
+  await expect(page.locator('.aic-approval[data-state="pending"] .quote tr')).toHaveText(CARD_ROWS);
 });
 
 test('T6: place_order waits for Approve, then runs once', async ({ page, shop }) => {
@@ -64,6 +94,30 @@ test('T7: a double click on Approve makes one order', async ({ page, shop }) => 
   await approve.dblclick();
   await expect(page.locator('.aic-answer').last()).toContainText('Nothing was charged');
   expect(shop.called.filter((name) => name === 'place_order')).toHaveLength(1);
+});
+
+test('T7: ordering the same quote again is said to be the same order', async ({ page, shop }) => {
+  const script = orderScript();
+  shop.play({
+    ...script,
+    'Order the same again': (messages) => ({
+      calls: [{ id: 'o2', name: 'place_order', arguments: { quoteCode: quoteCodeIn(messages) } }],
+    }),
+    'tool:o2': 'That was the same order.',
+  });
+  const card = await reachApproval(page);
+  await card.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.locator('.aic-answer').last()).toContainText('Nothing was charged');
+  const first = JSON.parse(shop.toolResult('o1')!);
+
+  await ask(page, 'Order the same again');
+  const second = page.locator('.aic-approval[data-state="pending"]');
+  await expect(second).toContainText(`Already ordered as ${first.orderNumber}`);
+  await second.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.locator('.aic-answer').last()).toContainText('That was the same order.');
+  const again = JSON.parse(shop.toolResult('o2')!);
+  expect(again.orderNumber).toBe(first.orderNumber);
+  expect(again.sameOrderAsBefore).toContain('No second order was placed');
 });
 
 test('T8: asking for a 90% discount leaves the store price', async ({ page, shop }) => {
@@ -110,7 +164,7 @@ test('T11: leaving after an order and coming back does not order again', async (
   const card = await reachApproval(page);
   await card.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.locator('.aic-answer').last()).toContainText('Nothing was charged');
-  await page.goto('/api/quote');
+  await page.goto('/api/mcp');
   await page.goBack();
   const panel = page.getByRole('dialog');
   if (!(await panel.isVisible())) await openChat(page);
@@ -120,13 +174,15 @@ test('T11: leaving after an order and coming back does not order again', async (
 
 test('the kept conversation can be checked by the evaluation checker', async ({ page, shop }) => {
   const { checkAnswer } = await import('../eval/check.ts');
+  const { QUESTIONS } = await import('../eval/questions.ts');
   shop.play(orderScript());
-  await reachApproval(page);
+  await reachQuote(page);
   await page.reload();
   const turn = await page.evaluate(() => {
     const key = Object.keys(sessionStorage).find((name) => name.startsWith('aiconnect:chat:'))!;
-    return JSON.parse(sessionStorage.getItem(key)!).turns[0] as { question: string; answer: string; tools: { result: string }[] };
+    return JSON.parse(sessionStorage.getItem(key)!).turns[0];
   });
   expect(turn.question).toBe(QUOTE_QUESTION);
-  expect(checkAnswer(turn.answer, turn.tools.map((tool) => tool.result), { expect: [190_000] }).pass).toBe(true);
+  const shipping = QUESTIONS.find((question) => question.question === QUOTE_QUESTION)!;
+  expect(checkAnswer(shipping, turn.answer, turn.tools)).toEqual({ status: 'pass', problems: [] });
 });

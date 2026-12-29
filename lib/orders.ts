@@ -4,9 +4,9 @@
 import { createHash } from 'node:crypto';
 import { findCity, PRODUCTS, SHIPPING_PER_KG } from './catalog.ts';
 import { hmac, openQuote, signQuote } from './quoteCode.ts';
+import { QUOTE_LIFETIME_MS } from './quoteShape.ts';
 import type { Order, Quote } from './quoteShape.ts';
 
-export const QUOTE_LIFETIME_MS = 15 * 60_000;
 export const MAX_ITEMS = 8;
 export const MAX_QUANTITY = 99;
 

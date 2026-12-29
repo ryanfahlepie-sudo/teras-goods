@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const QUOTE_LIFETIME_MS = 15 * 60_000;
+
 const line = z.object({
   productId: z.string(), name: z.string(), quantity: z.number(), unitPrice: z.number(), lineTotal: z.number(),
 });

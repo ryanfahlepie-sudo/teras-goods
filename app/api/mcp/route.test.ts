@@ -111,6 +111,34 @@ test('T9: the 61st request of a minute from one address gets 429', async () => {
   await other.text();
 });
 
+test('T9: a batch of calls in one request is refused', async () => {
+  const one = { jsonrpc: '2.0', id: 1, method: 'ping' };
+  for (const batch of [[one], Array(100).fill(one), []]) {
+    const response = await post(JSON.stringify(batch));
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /Batch requests are not supported/);
+  }
+  assert.equal((await post('{bad')).status, 400);
+});
+
+test('a badly set signing key shows the visitor a general error and logs the cause', async (context) => {
+  const log = context.mock.method(console, 'error', () => {});
+  const env = process.env as Record<string, string | undefined>;
+  const before = env.QUOTE_SECRET;
+  env.QUOTE_SECRET = 'short';
+  try {
+    for (const [name, args] of [['quote_order', mugs], ['place_order', { quoteCode: 'a.b' }]] as const) {
+      const result = await call(name, args);
+      assert.equal(result.failed, true);
+      assert.deepEqual(result.json(), { error: 'store_error', message: 'The store could not handle this request.' });
+    }
+  } finally {
+    if (before === undefined) delete env.QUOTE_SECRET;
+    else env.QUOTE_SECRET = before;
+  }
+  assert.match(String(log.mock.calls[0]?.arguments[0]), /QUOTE_SECRET/);
+});
+
 test('GET and DELETE get 405', () => {
   assert.equal(GET().status, 405);
   assert.equal(DELETE().status, 405);

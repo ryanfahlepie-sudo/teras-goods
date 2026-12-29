@@ -1,6 +1,9 @@
 // TensorPass's gateway, played in the browser, so the tests need no account and no model. The visitor signed in on an
-// earlier visit, and the "model" answers from a script. The store's own routes are the real ones. Adapted from
-// apps/demo/e2e/playedGateway.ts in tensorpass/aiconnect (Apache-2.0).
+// earlier visit, and the "model" answers from a script. The store's own routes are the real ones.
+//
+// Adapted from apps/demo/e2e/playedGateway.ts in https://github.com/tensorpass/aiconnect, Copyright 2026 TensorPass,
+// under the Apache License 2.0 (see LICENSE-APACHE-2.0.txt and NOTICE in this folder). Changed for this store: fewer
+// gateway routes, a script keyed by question, and a fixture that records the store's tool calls.
 
 import { test as base, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -91,7 +94,7 @@ export const test = base.extend<{ shop: Shop }>({
       if (sessionStorage.getItem('e2e-seeded')) return;
       sessionStorage.setItem('e2e-seeded', '1');
       localStorage.setItem('aiconnect:web-account', JSON.stringify({
-        account: 'tensorpass', accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 600_000,
+        account: 'tensorpass', accessToken: 't', refreshToken: 'r', expiresAt: Date.now() + 3_600_000,
       }));
     });
     await provide(shop);

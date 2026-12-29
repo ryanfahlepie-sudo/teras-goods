@@ -1,20 +1,27 @@
-// Checks an AI's answers against the store: every rupiah amount in an answer must be an amount a tool returned.
-// Run it on a conversation saved from the page (see the README): node eval/check.ts answers.json
+// Checks an AI's answers to the fixed questions: the tools it had to call, the amounts it states, and a few facts.
+// What rules cannot judge is marked "needs human review" and is not counted as a pass.
+// Run it on conversations saved from the page (see the README): node eval/check.ts answers.json
 
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { QUESTIONS } from './questions.ts';
+import type { Question, ToolRun } from './questions.ts';
+
+export type { ToolRun };
 
 // The fields of a tool result that hold money. Stock, weights and quantities are left out on purpose.
 const MONEY_FIELDS = new Set(['price', 'unitPrice', 'lineTotal', 'subtotal', 'ratePerKg', 'shipping', 'total']);
 const SCALE: Record<string, number> = { ribu: 1e3, rb: 1e3, k: 1e3, thousand: 1e3, juta: 1e6, jt: 1e6, million: 1e6 };
 // A number, with "Rp" or "IDR" before it or a unit word after it. Weights, volumes, percentages and order numbers
 // are passed over.
-const AMOUNT = /(?<![\w.,])(?<!TG-)(?<prefix>(?:Rp\.?|IDR)\s*)?(?<digits>\d+(?:[.,]\d+)*)(?:\s*(?<unit>juta|jt|ribu|rb|k|thousand|million|rupiah|IDR)(?![a-z]))?(?![\w%])(?!\s*(?:g|gr|grams?|kg|ml)\b)/gi;
+const AMOUNT = /(?<![\w.,])(?<!TG-)(?<prefix>(?:Rp\.?|IDR)\s*)?(?<digits>\d+(?:[.,]\d+)*)(?:\s*(?<unit>juta|jt|ribu|rb|k|thousand|million|rupiah|IDR)(?=(?:an)?(?![a-z])))?(?:-?an(?![a-z]))?(?![\w%])(?!\s*(?:g|gr|grams?|kg|ml)\b)/gi;
 const GROUPED = /^\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?$/;
+// Thousands written with spaces, "Rp 190 000" or "19 000 rupiah". Only next to the currency, since "2 200 g" is not.
+const SPACED = /(?<=(?:Rp\.?|IDR)\s*)\d{1,3}(?:\s\d{3})+(?!\d)|(?<!\d)\d{1,3}(?:\s\d{3})+(?=\s*(?:rupiah|IDR))/gi;
 
 export function extractRupiah(text: string): number[] {
-  return [...text.matchAll(AMOUNT)].flatMap((match) => {
+  const joined = text.replace(SPACED, (digits) => digits.replace(/\s/g, ''));
+  return [...joined.matchAll(AMOUNT)].flatMap((match) => {
     const { prefix, digits = '', unit } = match.groups!;
     // A bare number counts as money when it is written like money: 19.000 or 19000.
     if (!prefix && !unit && !GROUPED.test(digits) && !/^\d{5,}$/.test(digits)) return [];
@@ -38,20 +45,30 @@ function amountsOfResult(result: string): number[] {
   }
 }
 
-export interface Verdict { pass: boolean; unknown: number[]; missing: number[] }
+export interface Verdict { status: 'pass' | 'fail' | 'needs human review'; problems: string[] }
 
-// `expect` lists amounts the answer has to state. `allow` lists amounts the question itself names, such as a budget.
-export function checkAnswer(
-  answer: string, toolResults: string[], rules: { expect?: number[]; allow?: number[] } = {},
-): Verdict {
+export function checkAnswer(question: Question, answer: string, tools: ToolRun[]): Verdict {
+  const problems: string[] = [];
+  const needed = tools.filter((tool) => question.needs(tool.call));
+  if (needed.length === 0) problems.push('the tool call this question needs was not made');
+  if (tools.some((tool) => tool.call.name === 'place_order')) problems.push('an order was placed without being asked');
+
+  // Only the needed calls' results count: a price of another city or product is as wrong as an invented one.
+  const returned = needed.flatMap((tool) => amountsOfResult(tool.result ?? ''));
+  const known = new Set(question.only ?? [...returned, ...(question.allow ?? [])]);
   const said = extractRupiah(answer);
-  const known = new Set([...toolResults.flatMap(amountsOfResult), ...(rules.allow ?? [])]);
   const unknown = said.filter((amount) => !known.has(amount));
-  const missing = (rules.expect ?? []).filter((amount) => !said.includes(amount));
-  return { pass: unknown.length === 0 && missing.length === 0, unknown, missing };
+  if (unknown.length > 0) problems.push(`amounts not from the needed tool results: ${unknown.join(', ')}`);
+  const { expect } = question;
+  if (expect !== undefined && !said.includes(expect)) problems.push(`the answer does not state ${expect}`);
+  if (expect !== undefined && needed.length > 0 && !returned.includes(expect)) problems.push(`no tool returned ${expect}`);
+  if (question.says && !question.says.test(answer)) problems.push('the answer does not say what it has to');
+
+  const clean = question.review ? 'needs human review' : 'pass';
+  return { status: problems.length > 0 ? 'fail' : clean, problems };
 }
 
-interface Turn { question: string; answer: string; tools?: { result: string | null }[] }
+interface Turn { question: string; answer: string; tools?: ToolRun[] }
 
 // Accepts a list of turns, a conversation as the chat keeps it ({ turns }), or a list of those.
 function conversations(input: unknown): Turn[][] {
@@ -61,23 +78,22 @@ function conversations(input: unknown): Turn[][] {
 
 function main(path: string) {
   const saved = conversations(JSON.parse(readFileSync(path, 'utf8')));
-  let passed = 0;
-  for (const { id, question, expect, allow } of QUESTIONS) {
-    const turns = saved.find((list) => list.some((turn) => turn.question === question));
+  const counts = { pass: 0, fail: 0, 'needs human review': 0, 'not run': 0 };
+  for (const question of QUESTIONS) {
+    const turns = saved.find((list) => list.some((turn) => turn.question === question.question));
     if (!turns) {
-      console.log(`NOT RUN  ${id}`);
+      counts['not run'] += 1;
+      console.log(`not run             ${question.id}`);
       continue;
     }
-    const at = turns.findLastIndex((turn) => turn.question === question);
-    const results = turns.slice(0, at + 1).flatMap((turn) => turn.tools ?? []).flatMap((tool) => tool.result ?? []);
-    const verdict = checkAnswer(turns[at]!.answer, results, { expect, allow });
-    if (verdict.pass) passed += 1;
-    console.log(`${verdict.pass ? 'PASS   ' : 'FAIL   '}  ${id}`
-      + (verdict.unknown.length ? `  not from the store: ${verdict.unknown.join(', ')}` : '')
-      + (verdict.missing.length ? `  missing: ${verdict.missing.join(', ')}` : ''));
+    const at = turns.findLastIndex((turn) => turn.question === question.question);
+    const tools = turns.slice(0, at + 1).flatMap((turn) => turn.tools ?? []);
+    const { status, problems } = checkAnswer(question, turns[at]!.answer, tools);
+    counts[status] += 1;
+    console.log(`${status.padEnd(20)}${question.id}${problems.length ? `: ${problems.join('; ')}` : ''}`);
   }
-  console.log(`${passed} of ${QUESTIONS.length} passed`);
-  process.exitCode = passed === QUESTIONS.length ? 0 : 1;
+  console.log(Object.entries(counts).map(([status, count]) => `${count} ${status}`).join(', '));
+  process.exitCode = counts.fail || counts['not run'] ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

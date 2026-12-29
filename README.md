@@ -37,8 +37,12 @@ The store is an MCP server at `/api/mcp`, stateless, with three tools.
 
 `quote_order` returns a `quoteCode`: the order's contents, total and expiry, signed with HMAC-SHA256. It lasts
 15 minutes. `place_order` accepts only that code, so there is no price for a caller to send. The order number is
-derived from the code, so copies of one request get one number without a database. The approval card does not trust
-the model either: it sends the code of that very call to `/api/quote` and draws what the server answers.
+derived from the code, so copies of one request get one number without a database. One quote is one order: ordering the
+same things again takes a new quote.
+
+The approval card does not take its numbers from the model. The page keeps each quote it received under its code, and
+the card for a call draws the quote of that very code. A site rule denies `place_order`, with no card at all, when the
+page has no quote for the code or the quote is too old to outlast a card. A card left 5 minutes counts as declined.
 
 ## Safeguards and their tests
 
@@ -48,13 +52,15 @@ the model either: it sends the code of that very call to `/api/quote` and draws 
 | T2 | Sold out, or more than the stock, is refused with the reason | `lib/orders.test.ts`, route test |
 | T3 | An unknown city is refused with the list; "bandung" and "Jogja" work | `lib/orders.test.ts`, route test |
 | T4 | Zero, negative, fractional or huge quantities and unknown products are refused | `lib/orders.test.ts`, route test |
-| T5 | A changed or expired quote code is refused | `lib/orders.test.ts`, route tests |
-| T6 | The page does not call `place_order` before Approve; Decline places nothing | `e2e/order.spec.ts` |
-| T7 | One request sent three times, or a double click, is one order | `lib/orders.test.ts`, route test, `e2e/order.spec.ts` |
+| T5 | A changed or expired quote code, or one whose price changed, is refused | `lib/orders.test.ts`, route test, `e2e/order.spec.ts` |
+| T6 | The page shows no card without a price, and calls `place_order` only on Approve | `lib/quoteBook.test.ts`, `e2e/order.spec.ts` |
+| T7 | One request sent three times, or a double click, is one order; a repeat says so | `lib/`, route test, `e2e/order.spec.ts` |
 | T8 | A discount the buyer asks for does not change the server's price | `lib/orders.test.ts`, route test, `e2e/order.spec.ts` |
-| T9 | Bodies over 16 KB and more than 60 requests a minute are refused | route tests |
-| T10 | The price card and the approval card match the server | route test, `e2e/order.spec.ts` |
+| T9 | Bodies over 16 KB, batches and more than 60 requests a minute are refused | route test, `lib/rateLimit.test.ts` |
+| T10 | The price card and the approval card match the server | `e2e/order.spec.ts` |
 | T11 | 360 px and 1440 px do not scroll sideways; reload, back and double click are safe | `e2e/` |
+
+A badly set `QUOTE_SECRET` gives the visitor a general error; the cause is in the server's log.
 
 ```bash
 npm run lint
@@ -69,9 +75,12 @@ routes are the real ones. Before the first run: `npx playwright install chromium
 
 ## Evaluation with a real model: not run yet
 
-`eval/questions.ts` holds 12 fixed questions, and `eval/check.ts` fails any answer that states a rupiah amount no
-tool returned, or leaves out the total the question asks for. The checker has its own tests. No real model has been
-evaluated yet, so there are no results to report.
+`eval/questions.ts` holds 12 fixed questions. For each, `eval/check.ts` requires the tool call the question depends
+on, fails an answer that states a rupiah amount those calls did not return, and fails an order nobody asked for. Six
+questions about totals and prices can pass on these rules. The other six (sold out, unserved city, discount, budget,
+over stock, unknown product) can fail on them but are otherwise marked "needs human review", never passed. A pass says
+the calls and amounts are right, not that every sentence around them is true. The checker has its own tests, including
+false answers it must fail. No real model has been evaluated yet, so there are no results to report.
 
 To run it, ask each question in a new chat, and after each answer copy the saved conversation in the browser console:
 
@@ -86,15 +95,19 @@ amounts written in digits ("Rp 190.000", "190 ribu"), not in words.
 
 - Approval happens in the visitor's page, not on the server. Anyone can call `place_order` on `/api/mcp` with a valid
   quote code. A real store would check the buyer's rights, and an approval token, before writing an order.
+- "Same order as before" is known only to the tab that placed it, since the server keeps nothing.
+- A computer that sleeps while a card is open can leave an old card on screen; the server still refuses an expired code.
 - Nothing is stored: stock does not go down and no order is recorded. A quote code can be used until it expires, and
   always gives the same order number.
 - The rate limit lives in each server's memory, so serverless hosting counts per instance. It trusts `X-Real-IP`,
   which Vercel and nginx set; without such a proxy the header can be forged.
 - The model's words can still be wrong. The server only vouches for the cards and the order.
 - A refused quote, such as a sold out item, shows as "Failed" on the tool line; the answer explains why.
+- The browser console shows a 400 for `server/discover` and a 405 for `GET /api/mcp`: the MCP client asking which
+  protocol version and stream the server has, which a stateless server answers this way.
 - Not yet tried with a real TensorPass account or on a physical phone.
 
 ## Built with
 
-Next.js, TypeScript, AI Connect 0.1.30, the MCP TypeScript SDK and zod. The code was written with Claude Sonnet 5.6 in
-Claude Code.
+Next.js, TypeScript, AI Connect 0.1.30, the MCP TypeScript SDK and zod. Specification and mock-ups with Claude
+Opus 5.6, code with Claude Sonnet 5.6. `e2e/playedGateway.ts` is adapted from AI Connect under the Apache License 2.0.
