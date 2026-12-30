@@ -33,7 +33,7 @@ The store is an MCP server at `/api/mcp`, stateless, with three tools.
 |---|---|---|
 | `search_products` | words, category, highest price | none, reads only |
 | `quote_order` | product ids, quantities, city | none, reads only |
-| `place_order` | the quote code, nothing else | always a card in the page |
+| `place_order` | the quote code, nothing else | a card in the page; denied with no card if its price is unknown |
 
 `quote_order` returns a `quoteCode`: the order's contents, total and expiry, signed with HMAC-SHA256. It lasts
 15 minutes. `place_order` accepts only that code, so there is no price for a caller to send. The order number is
@@ -54,7 +54,7 @@ page has no quote for the code or the quote is too old to outlast a card. A card
 | T4 | Zero, negative, fractional or huge quantities and unknown products are refused | `lib/orders.test.ts`, route test |
 | T5 | A changed or expired quote code, or one whose price changed, is refused | `lib/orders.test.ts`, route test, `e2e/order.spec.ts` |
 | T6 | The page shows no card without a price, and calls `place_order` only on Approve | `lib/quoteBook.test.ts`, `e2e/order.spec.ts` |
-| T7 | One request sent three times, or a double click, is one order; a repeat says so | `lib/`, route test, `e2e/order.spec.ts` |
+| T7 | One request sent three times, or a double click, is one order; a repeat says so | `lib/orders.test.ts`, `lib/quoteBook.test.ts`, route test, `e2e/order.spec.ts` |
 | T8 | A discount the buyer asks for does not change the server's price | `lib/orders.test.ts`, route test, `e2e/order.spec.ts` |
 | T9 | Bodies over 16 KB, batches and more than 60 requests a minute are refused | route test, `lib/rateLimit.test.ts` |
 | T10 | The price card, the approval card and the order card match the server | `e2e/order.spec.ts` |
