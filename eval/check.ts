@@ -12,20 +12,22 @@ export type { ToolRun };
 // The fields of a tool result that hold money. Stock, weights and quantities are left out on purpose.
 const MONEY_FIELDS = new Set(['price', 'unitPrice', 'lineTotal', 'subtotal', 'ratePerKg', 'shipping', 'total']);
 const SCALE: Record<string, number> = { ribu: 1e3, rb: 1e3, k: 1e3, thousand: 1e3, juta: 1e6, jt: 1e6, million: 1e6 };
-// A number, with "Rp" or "IDR" before it or a unit word after it. Weights, volumes, percentages and order numbers
-// are passed over.
-const AMOUNT = /(?<![\w.,])(?<!TG-)(?<prefix>(?:Rp\.?|IDR)\s*)?(?<digits>\d+(?:[.,]\d+)*)(?:\s*(?<unit>juta|jt|ribu|rb|k|thousand|million|rupiah|IDR)(?=(?:an|nya)?(?![a-z])))?(?:-?(?:an|nya)(?![a-z]))?(?![\w%])(?!\s*(?:g|gr|grams?|kg|ml)\b)/gi;
+// A number, with "Rp" or "IDR" before it or a unit word after it. Weights, volumes, percentages, order numbers and
+// quote references are passed over.
+const AMOUNT = /(?<![\w.,])(?<!TG-|Q-)(?<prefix>(?:Rp\.?|IDR)\s*)?(?<digits>\d+(?:[.,]\d+)*)(?:\s*(?<unit>juta|jt|ribu|rb|k|thousand|million|rupiah|IDR)(?=(?:an|nya)?(?![a-z])))?(?:-?(?:an|nya)(?![a-z]))?(?![\w%])(?!\s*(?:g|gr|grams?|kg|ml)\b)/gi;
 const GROUPED = /^\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?$/;
 // Thousands written with spaces, "Rp 190 000" or "19 000 rupiah". Only next to the currency, since "2 200 g" is not.
 const SPACED = /(?<=(?:Rp\.?|IDR)\s*)\d{1,3}(?:\s\d{3})+(?!\d)|(?<!\d)\d{1,3}(?:\s\d{3})+(?=\s*(?:rupiah|IDR))/gi;
 // The store only uses rupiah, so an amount in another currency is always invented.
-const OTHER_CURRENCY = /[$€£]\s*\d|\b(?:USD|EUR|GBP|SGD|dollars?|euros?)\b/i;
+const OTHER_CURRENCY = /[$€£]\s*\d|(?<![a-z])(?:USD|EUR|GBP|SGD|dollars?|euros?)(?![a-z])/i;
+// The year of a date, "30 December 2026" or "December 30, 2026", which would read as a bare amount.
+const YEAR = /(?<=\b(?:Jan(?:uary|uari)?|Feb(?:ruary|ruari)?|Mar(?:ch|et)?|Apr(?:il)?|May|Mei|June?|Juni|July?|Juli|Aug(?:ust)?|Agu(?:stus)?|Sep(?:tember)?|O[ck]t(?:ober)?|Nov(?:ember)?|De[cs](?:ember)?)\.?\s+(?:\d{1,2},?\s+)?)20\d\d\b/gi;
 
 // Curly apostrophes and markdown marks, which would hide a word or an amount from the rules.
 const plain = (text: string) => text.replace(/[’‘]/g, '\'').replace(/[*_`]/g, '');
 
 export function extractRupiah(text: string): number[] {
-  const joined = text.replace(SPACED, (digits) => digits.replace(/\s/g, ''));
+  const joined = text.replace(YEAR, '').replace(SPACED, (digits) => digits.replace(/\s/g, ''));
   return [...joined.matchAll(AMOUNT)].flatMap((match) => {
     const { prefix, digits = '', unit } = match.groups!;
     // A bare number counts as money when it is written like money: 19.000, 19000 or 5000.

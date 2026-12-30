@@ -1,29 +1,34 @@
 'use client';
 
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { AiConnect, McpToolSource } from '@tensorpass/aiconnect';
 import { AiChatPanel, AiConnectProvider } from '@tensorpass/aiconnect-react';
 import type { ChatTurn } from '@tensorpass/aiconnect-react';
 import { SUGGESTIONS, SYSTEM, TOOL_LABELS } from '../../lib/chat.ts';
-import { CARD_TIMEOUT_MS, createQuoteBook, keepingQuotes } from '../../lib/quoteBook.ts';
+import { CARD_TIMEOUT_MS, createQuoteBook, keepingQuotes, parse } from '../../lib/quoteBook.ts';
 import type { QuoteBook } from '../../lib/quoteBook.ts';
 import { orderSchema, quoteSchema } from '../../lib/quoteShape.ts';
 import { OrderCard } from './OrderCard.tsx';
 import { QuoteCard } from './QuoteCard.tsx';
 
 // A card for each quote and each order of the turn, so neither a price nor an order number hangs on the model's words.
-// A refusal is a tool error, not JSON, and gets no card.
+// Orders come first: under a price card, the number would be below the screen of a phone. A refusal is a tool error,
+// not JSON, and gets no card.
 function storeCards(turn: ChatTurn) {
-  const cards = turn.tools.flatMap(({ call, result }, index) => {
-    if (!result?.startsWith('{')) return [];
+  const orders: ReactNode[] = [];
+  const quotes: ReactNode[] = [];
+  turn.tools.forEach(({ call, result }, index) => {
+    const data = parse(result ?? '');
     if (call.name === 'place_order') {
-      const order = orderSchema.safeParse(JSON.parse(result));
-      return order.success ? [<OrderCard key={index} order={order.data} />] : [];
+      const order = orderSchema.safeParse(data);
+      if (order.success) orders.push(<OrderCard key={index} order={order.data} />);
+    } else if (call.name === 'quote_order') {
+      const quote = quoteSchema.safeParse(data);
+      if (quote.success) quotes.push(<QuoteCard key={index} quote={quote.data} />);
     }
-    if (call.name !== 'quote_order') return [];
-    const quote = quoteSchema.safeParse(JSON.parse(result));
-    return quote.success ? [<QuoteCard key={index} quote={quote.data} />] : [];
   });
+  const cards = [...orders, ...quotes];
   return cards.length > 0 ? cards : null;
 }
 

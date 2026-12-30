@@ -27,7 +27,8 @@ export interface QuoteBook {
   orderedAs: (code: unknown) => string | undefined;
 }
 
-function parse(json: string): unknown {
+// A result can be an error in words, which is no data.
+export function parse(json: string): unknown {
   try {
     return JSON.parse(json);
   } catch {

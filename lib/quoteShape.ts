@@ -16,6 +16,8 @@ export type Quote = z.infer<typeof quoteSchema>;
 export const orderSchema = z.object({
   orderNumber: z.string(), status: z.literal('demo order placed'), note: z.string(), city: z.string(),
   lines: z.array(line), total: z.number(),
+  // Added by the page when this quote was ordered before.
+  sameOrderAsBefore: z.string().optional(),
 });
 
 export type Order = z.infer<typeof orderSchema>;

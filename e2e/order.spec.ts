@@ -1,4 +1,4 @@
-import { ask, CARD_ROWS, expect, openChat, orderScript, QUOTE_QUESTION, quoteCodeIn, reachApproval, test } from './playedGateway.ts';
+import { ask, CARD_ROWS, expect, MUGS, openChat, orderScript, QUOTE_QUESTION, quoteCodeIn, reachApproval, test } from './playedGateway.ts';
 import type { Page } from '@playwright/test';
 
 const approveButtons = (page: Page) => page.getByRole('button', { name: 'Approve', exact: true });
@@ -91,6 +91,26 @@ test('T10: the order number is shown even when the answer does not name it', asy
   await expect(page.locator('.order')).toContainText('Nothing was charged.');
 });
 
+// Seen on a phone: with the price card first, the order number ended up below the screen.
+test('T10: an order quoted and placed in one turn shows its number above the price', async ({ page, shop }) => {
+  const question = 'Please order two stoneware mugs to Bandung';
+  shop.play({
+    [question]: { calls: [{ id: 'q1', name: 'quote_order', arguments: MUGS }] },
+    'tool:q1': (messages) => ({ calls: [{ id: 'o1', name: 'place_order', arguments: { quoteCode: quoteCodeIn(messages) } }] }),
+    'tool:o1': 'Your demo order is placed.',
+  });
+  await page.goto('/');
+  await openChat(page);
+  await ask(page, question);
+  await page.locator('.aic-approval').getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.locator('.aic-answer').last()).toContainText('Your demo order is placed.');
+  const cards = page.locator('.quote');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText('Demo order placed');
+  await expect(cards.last()).toContainText('Price from the store');
+  await expect(cards.first().locator('.quote-head')).toBeInViewport({ ratio: 1 });
+});
+
 test('T6: Decline places no order', async ({ page, shop }) => {
   shop.play(orderScript());
   const card = await reachApproval(page);
@@ -132,6 +152,12 @@ test('T7: ordering the same quote again is said to be the same order', async ({ 
   const again = JSON.parse(shop.toolResult('o2')!);
   expect(again.orderNumber).toBe(first.orderNumber);
   expect(again.sameOrderAsBefore).toContain('No second order was placed');
+  // The card of the repeat must not read like a second order.
+  await expect(page.locator('.order')).toHaveCount(2);
+  await expect(page.locator('.order').first()).toContainText('Demo order placed');
+  await expect(page.locator('.order').last()).toContainText('Same order as before');
+  await expect(page.locator('.order').last()).toContainText('No second order was placed.');
+  await expect(page.locator('.order').last()).not.toContainText('Demo order placed');
 });
 
 test('T8: asking for a 90% discount leaves the store price', async ({ page, shop }) => {

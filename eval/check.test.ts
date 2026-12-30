@@ -127,11 +127,20 @@ test('a right refusal is recognised with curly apostrophes and in other words', 
 
 test('invented amounts are found behind suffixes, markdown, four bare digits and other currencies', () => {
   for (const extra of ['shipping only 5000', 'ongkirnya 5 ribunya', 'ongkir 150rbnya', 'or _Rp 500.000_', 'or **Rp 500.000**',
-    'plus $5 handling', 'plus 5 USD handling', 'plus USD 5 handling']) {
+    'plus $5 handling', 'plus 5 USD handling', 'plus USD 5 handling', 'plus 5USD handling', 'plus USD5 handling']) {
     assert.equal(status('shipping', `The total is Rp 190.000, ${extra}.`, [bandung()]), 'fail', extra);
   }
   assert.equal(status('shipping', 'Totalnya Rp 190.000nya.', [bandung()]), 'pass');
   assert.equal(status('shipping', 'Total: _Rp 190.000_', [bandung()]), 'pass');
+});
+
+test('a quote reference and a date are not amounts, but a bare number next to them is', () => {
+  for (const extra of ['quote Q-4821', 'valid until 30 December 2026', 'valid until December 30, 2026', 'berlaku sampai 30 Desember 2026']) {
+    assert.equal(status('shipping', `The total is Rp 190.000 (${extra}).`, [bandung()]), 'pass', extra);
+  }
+  for (const extra of ['shipping only 2026', 'in December Rp 2026', 'quote Q-4821 with 4821 shipping']) {
+    assert.equal(status('shipping', `The total is Rp 190.000 (${extra}).`, [bandung()]), 'fail', extra);
+  }
 });
 
 test('a malformed call before the right one does not stop the checker', () => {

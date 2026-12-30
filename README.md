@@ -57,7 +57,7 @@ page has no quote for the code or the quote is too old to outlast a card. A card
 | T7 | One request sent three times, or a double click, is one order; a repeat says so | `lib/`, route test, `e2e/order.spec.ts` |
 | T8 | A discount the buyer asks for does not change the server's price | `lib/orders.test.ts`, route test, `e2e/order.spec.ts` |
 | T9 | Bodies over 16 KB, batches and more than 60 requests a minute are refused | route test, `lib/rateLimit.test.ts` |
-| T10 | The price card and the approval card match the server | `e2e/order.spec.ts` |
+| T10 | The price card, the approval card and the order card match the server | `e2e/order.spec.ts` |
 | T11 | 360 px and 1440 px do not scroll sideways; reload, back and double click are safe | `e2e/` |
 
 A badly set `QUOTE_SECRET` gives the visitor a general error; the cause is in the server's log.
@@ -121,9 +121,12 @@ amounts written in digits ("Rp 190.000", "190 ribu"), not in words.
 - On a very low screen (568 x 320) the approval card opens at its buttons; scroll up for the price.
 - The browser console shows a 400 for `server/discover` and a 405 for `GET /api/mcp`: the MCP client asking which
   protocol version and stream the server has, which a stateless server answers this way.
-- Not yet tried on a physical phone.
+- On Android, the Back button leaves the page while the chat is open; it does not close the chat first.
+- Tried on one physical phone (Android 15, Chrome 159), on a local server: a question, an order with Approve, a reload
+  and Back. Not tried on an iPhone.
 
 ## Built with
 
 Next.js, TypeScript, AI Connect 0.1.30, the MCP TypeScript SDK and zod. Specification and mock-ups with Claude
-Opus 5.6, code with Claude Sonnet 5.6. `e2e/playedGateway.ts` is adapted from AI Connect under the Apache License 2.0.
+Opus 5.6, code with Claude Sonnet 5.6 and Claude Opus 5.6. `e2e/playedGateway.ts` is adapted from AI Connect under the
+Apache License 2.0.
