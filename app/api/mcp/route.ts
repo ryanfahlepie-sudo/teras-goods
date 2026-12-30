@@ -32,8 +32,9 @@ function storeServer(): McpServer {
   const server = new McpServer({ name: 'teras-goods', version: '0.1.0' });
   server.registerTool('search_products', {
     title: 'Search the store',
-    description: 'Find products by words in their English name, by category or by highest price. Returns ids, prices '
-      + 'in rupiah and stock. With no arguments it lists every product. A product with stock 0 is sold out.',
+    description: 'Find products by words in their English name, by category or by highest price. If no '
+      + 'product in the category matches the words, the category is ignored. Returns ids, prices in rupiah and '
+      + 'stock. With no arguments it lists every product. A product with stock 0 is sold out.',
     inputSchema: {
       query: z.string().max(100).optional(),
       category: z.enum(CATEGORIES).optional(),

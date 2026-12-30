@@ -47,6 +47,16 @@ test('search_products filters by name, category and highest price', async () => 
   assert.equal((await call('search_products', { query: 'teapot' })).json().products.length, 0);
 });
 
+test('search_products finds a product by name when the category given is the wrong one', async () => {
+  const ids = async (args: Record<string, unknown>) =>
+    (await call('search_products', args)).json().products.map((p: { id: string }) => p.id);
+  assert.deepEqual(await ids({ query: 'hand grinder', category: 'coffee' }), ['grinder']);
+  assert.deepEqual(await ids({ query: 'hand grinder', category: 'coffee', maxPrice: 200_000 }), []);
+  assert.deepEqual(await ids({ query: 'teapot', category: 'mugs' }), []);
+  assert.deepEqual(await ids({ category: 'coffee', maxPrice: 50_000 }), []);
+  assert.deepEqual(await ids({ query: 'coffee', category: 'coffee' }), ['gayo-beans', 'toraja-beans']);
+});
+
 test('T2, T3, T4: the route answers a refusal as a tool error the model can read', async () => {
   const cases: [Record<string, unknown>, string][] = [
     [{ items: [{ productId: 'toraja-beans', quantity: 1 }], city: 'Bandung' }, 'insufficient_stock'],

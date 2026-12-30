@@ -44,11 +44,13 @@ export interface Search {
 }
 
 // Every word of the query must appear in the name or the category, and "mugs" finds "mug".
+// A model can guess the wrong category for a product it names, so a category that leaves nothing is dropped.
 export function searchProducts({ query = '', category, maxPrice = Infinity }: Search): Product[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean).map((word) => word.replace(/s$/, ''));
-  return PRODUCTS.filter((product) => {
+  const found = PRODUCTS.filter((product) => {
     const text = `${product.name} ${product.category}`.toLowerCase();
-    return (!category || product.category === category) && product.price <= maxPrice
-      && words.every((word) => text.includes(word));
+    return product.price <= maxPrice && words.every((word) => text.includes(word));
   });
+  const inCategory = found.filter((product) => !category || product.category === category);
+  return inCategory.length > 0 || words.length === 0 ? inCategory : found;
 }
