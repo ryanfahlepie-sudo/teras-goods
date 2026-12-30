@@ -121,9 +121,9 @@ amounts written in digits ("Rp 190.000", "190 ribu"), not in words.
 - On a very low screen (568 x 320) the approval card opens at its buttons; scroll up for the price.
 - The browser console shows a 400 for `server/discover` and a 405 for `GET /api/mcp`: the MCP client asking which
   protocol version and stream the server has, which a stateless server answers this way.
-- On Android, the Back button leaves the page while the chat is open; it does not close the chat first.
 - Tried on one physical phone (Android 15, Chrome 159), on a local server: a question, an order with Approve, a reload
-  and Back. A repeated order was tried there with scripted answers in place of the model. Not tried on an iPhone.
+  and Back, which closes the chat. A repeated order was tried there with scripted answers in place of the model. Not
+  tried on an iPhone.
 
 ## Built with
 
