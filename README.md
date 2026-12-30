@@ -4,6 +4,8 @@ A sample store with an AI shop assistant, built on [AI Connect](https://github.c
 TensorPass. The visitor asks about products, stock and shipping, gets a price card computed by the server, and places
 a demo order only after approving it. The store, its products and its prices are made up, and nothing is charged.
 
+Live: https://teras-goods.vercel.app
+
 The point of the demo: the model talks, but it never sets a number on a card or on an order.
 
 ## Run it
