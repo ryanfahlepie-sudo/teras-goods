@@ -135,7 +135,8 @@ test('invented amounts are found behind suffixes, markdown, four bare digits and
 });
 
 test('a quote reference and a date are not amounts, but a bare number next to them is', () => {
-  for (const extra of ['quote Q-4821', 'valid until 30 December 2026', 'valid until December 30, 2026', 'berlaku sampai 30 Desember 2026']) {
+  for (const extra of ['quote Q-4821', 'valid until 30 December 2026', 'valid until December 30, 2026', 'berlaku sampai 30 Desember 2026',
+    'until December 30th, 2026', 'until 30 December, 2026', 'until 30/12/2026', 'until 2026-12-30T10:15:00.123Z']) {
     assert.equal(status('shipping', `The total is Rp 190.000 (${extra}).`, [bandung()]), 'pass', extra);
   }
   for (const extra of ['shipping only 2026', 'in December Rp 2026', 'quote Q-4821 with 4821 shipping']) {

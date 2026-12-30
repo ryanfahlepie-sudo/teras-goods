@@ -20,14 +20,16 @@ const GROUPED = /^\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?$/;
 const SPACED = /(?<=(?:Rp\.?|IDR)\s*)\d{1,3}(?:\s\d{3})+(?!\d)|(?<!\d)\d{1,3}(?:\s\d{3})+(?=\s*(?:rupiah|IDR))/gi;
 // The store only uses rupiah, so an amount in another currency is always invented.
 const OTHER_CURRENCY = /[$€£]\s*\d|(?<![a-z])(?:USD|EUR|GBP|SGD|dollars?|euros?)(?![a-z])/i;
-// The year of a date, "30 December 2026" or "December 30, 2026", which would read as a bare amount.
-const YEAR = /(?<=\b(?:Jan(?:uary|uari)?|Feb(?:ruary|ruari)?|Mar(?:ch|et)?|Apr(?:il)?|May|Mei|June?|Juni|July?|Juli|Aug(?:ust)?|Agu(?:stus)?|Sep(?:tember)?|O[ck]t(?:ober)?|Nov(?:ember)?|De[cs](?:ember)?)\.?\s+(?:\d{1,2},?\s+)?)20\d\d\b/gi;
+// The year of a date in words, "30 December 2026" or "December 30th, 2026", would read as a bare amount.
+const YEAR = /(?<=\b(?:Jan(?:uary|uari)?|Feb(?:ruary|ruari)?|Mar(?:ch|et)?|Apr(?:il)?|May|Mei|June?|Juni|July?|Juli|Aug(?:ust)?|Agu(?:stus)?|Sep(?:tember)?|O[ck]t(?:ober)?|Nov(?:ember)?|De[cs](?:ember)?)[.,]?\s+(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?)20\d\d\b/gi;
+// So would the year of a date in digits, "30/12/2026" or "2026-12-30T10:15:00Z".
+const DATE = /\b\d{1,2}([/-])\d{1,2}\1(?:20)\d\d\b|\b20\d\d-\d\d-\d\d(?:T[\d:.]+Z?)?(?![\w-])/g;
 
 // Curly apostrophes and markdown marks, which would hide a word or an amount from the rules.
 const plain = (text: string) => text.replace(/[’‘]/g, '\'').replace(/[*_`]/g, '');
 
 export function extractRupiah(text: string): number[] {
-  const joined = text.replace(YEAR, '').replace(SPACED, (digits) => digits.replace(/\s/g, ''));
+  const joined = text.replace(DATE, '').replace(YEAR, '').replace(SPACED, (digits) => digits.replace(/\s/g, ''));
   return [...joined.matchAll(AMOUNT)].flatMap((match) => {
     const { prefix, digits = '', unit } = match.groups!;
     // A bare number counts as money when it is written like money: 19.000, 19000 or 5000.
