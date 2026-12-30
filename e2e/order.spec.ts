@@ -77,6 +77,20 @@ test('T6: place_order waits for Approve, then runs once', async ({ page, shop })
   expect(shop.called).toEqual(['quote_order', 'place_order']);
 });
 
+// A real model left the number out of its answer, so the page shows the store's own.
+test('T10: the order number is shown even when the answer does not name it', async ({ page, shop }) => {
+  shop.play({ ...orderScript(), 'tool:o1': 'Your demo order is placed.' });
+  const card = await reachApproval(page);
+  await expect(page.locator('.order')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(page.locator('.aic-answer').last()).toContainText('Your demo order is placed.');
+  const order = JSON.parse(shop.toolResult('o1')!);
+  await expect(page.locator('.order')).toHaveCount(1);
+  await expect(page.locator('.order')).toContainText(order.orderNumber);
+  await expect(page.locator('.order')).toContainText('Rp 190.000');
+  await expect(page.locator('.order')).toContainText('Nothing was charged.');
+});
+
 test('T6: Decline places no order', async ({ page, shop }) => {
   shop.play(orderScript());
   const card = await reachApproval(page);

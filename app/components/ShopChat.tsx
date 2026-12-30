@@ -7,13 +7,20 @@ import type { ChatTurn } from '@tensorpass/aiconnect-react';
 import { SUGGESTIONS, SYSTEM, TOOL_LABELS } from '../../lib/chat.ts';
 import { CARD_TIMEOUT_MS, createQuoteBook, keepingQuotes } from '../../lib/quoteBook.ts';
 import type { QuoteBook } from '../../lib/quoteBook.ts';
-import { quoteSchema } from '../../lib/quoteShape.ts';
+import { orderSchema, quoteSchema } from '../../lib/quoteShape.ts';
+import { OrderCard } from './OrderCard.tsx';
 import { QuoteCard } from './QuoteCard.tsx';
 
-// A card for each quote of the turn. A refusal is a tool error, not JSON, and gets no card.
-function quoteCards(turn: ChatTurn) {
+// A card for each quote and each order of the turn, so neither a price nor an order number hangs on the model's words.
+// A refusal is a tool error, not JSON, and gets no card.
+function storeCards(turn: ChatTurn) {
   const cards = turn.tools.flatMap(({ call, result }, index) => {
-    if (call.name !== 'quote_order' || !result?.startsWith('{')) return [];
+    if (!result?.startsWith('{')) return [];
+    if (call.name === 'place_order') {
+      const order = orderSchema.safeParse(JSON.parse(result));
+      return order.success ? [<OrderCard key={index} order={order.data} />] : [];
+    }
+    if (call.name !== 'quote_order') return [];
     const quote = quoteSchema.safeParse(JSON.parse(result));
     return quote.success ? [<QuoteCard key={index} quote={quote.data} />] : [];
   });
@@ -74,7 +81,7 @@ export function ShopChat() {
         approvalDetails={(call) => (call.name === 'place_order'
           ? orderDetails(book, call.arguments.quoteCode)
           : undefined)}
-        renderToolResults={quoteCards}
+        renderToolResults={storeCards}
         credit
       />
     </AiConnectProvider>

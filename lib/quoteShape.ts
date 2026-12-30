@@ -13,11 +13,9 @@ export const quoteSchema = z.object({
 
 export type Quote = z.infer<typeof quoteSchema>;
 
-export interface Order {
-  orderNumber: string;
-  status: 'demo order placed';
-  note: string;
-  city: string;
-  lines: Quote['lines'];
-  total: number;
-}
+export const orderSchema = z.object({
+  orderNumber: z.string(), status: z.literal('demo order placed'), note: z.string(), city: z.string(),
+  lines: z.array(line), total: z.number(),
+});
+
+export type Order = z.infer<typeof orderSchema>;

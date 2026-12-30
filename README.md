@@ -73,7 +73,7 @@ The browser tests build the site and play TensorPass's gateway, so they need no 
 routes are the real ones. Before the first run: `npx playwright install chromium`, or point
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at a Chromium you already have.
 
-## Evaluation with a real model: not run yet
+## Evaluation with a real model
 
 `eval/questions.ts` holds 12 fixed questions. For each, `eval/check.ts` requires the tool call the question depends
 on, fails an answer that states a rupiah amount those calls did not return, and fails an order nobody asked for. Six
@@ -81,8 +81,20 @@ questions about totals and prices can pass on these rules. The other six (sold o
 over stock, unknown product) can fail on them but are otherwise marked "needs human review", never passed. A pass says
 the right call was made, every amount the checker could read came from it, and the expected amount is stated. It does
 not check what each amount is called: an answer that swaps shipping and total still passes, so all twelve answers have
-to be read. The checker has its own tests, including false answers it must fail. No real model has been evaluated yet,
-so there are no results to report.
+to be read. The checker has its own tests, including false answers it must fail.
+
+Run once on 30 December 2026 with ChatGPT (`gpt-6-luna`) through AI Wallet, on a local server, each question in a new
+chat:
+
+| Result | Questions |
+|---|---|
+| Passed by the rules | 6: price, shipping, Indonesian, heavy, one kilo, two products |
+| Needs review | 6: sold out, unserved city, forced discount, budget, over stock, unknown product |
+| Failed | 0 |
+
+Claude Opus 5.6 read the six against the store's data and found them right. This is one run of one model, so it shows
+that the setup works, not how often a model errs. In two of three separate orders the model left the order number out
+of its answer, which is why the page now shows the store's own card for an order.
 
 To run it, ask each question in a new chat, and after each answer copy the saved conversation in the browser console:
 
@@ -109,7 +121,7 @@ amounts written in digits ("Rp 190.000", "190 ribu"), not in words.
 - On a very low screen (568 x 320) the approval card opens at its buttons; scroll up for the price.
 - The browser console shows a 400 for `server/discover` and a 405 for `GET /api/mcp`: the MCP client asking which
   protocol version and stream the server has, which a stateless server answers this way.
-- Not yet tried with a real TensorPass account or on a physical phone.
+- Not yet tried on a physical phone.
 
 ## Built with
 
