@@ -123,10 +123,14 @@ amounts written in digits ("Rp 190.000", "190 ribu"), not in words.
   protocol version and stream the server has, which a stateless server answers this way.
 - On Android, the Back button leaves the page while the chat is open; it does not close the chat first.
 - Tried on one physical phone (Android 15, Chrome 159), on a local server: a question, an order with Approve, a reload
-  and Back. Not tried on an iPhone.
+  and Back. A repeated order was tried there with scripted answers in place of the model. Not tried on an iPhone.
 
 ## Built with
 
 Next.js, TypeScript, AI Connect 0.1.30, the MCP TypeScript SDK and zod. Specification and mock-ups with Claude
 Opus 5.6, code with Claude Sonnet 5.6 and Claude Opus 5.6. `e2e/playedGateway.ts` is adapted from AI Connect under the
 Apache License 2.0.
+
+## License
+
+MIT, see `LICENSE`. `e2e/playedGateway.ts` stays under the Apache License 2.0, see `e2e/NOTICE`.
